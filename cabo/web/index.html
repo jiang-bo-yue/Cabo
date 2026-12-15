@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>5人 Cabo 100分对战 · RL AI</title>
+<style>
+  :root {
+    --bg: #0b1220;
+    --felt: radial-gradient(ellipse at center, #14532d 0%, #0f3d22 55%, #092616 100%);
+    --panel: #111827;
+    --panel-border: rgba(255,255,255,0.1);
+    --text: #f3f4f6;
+    --muted: #9ca3af;
+    --gold: #f59e0b;
+    --sky: #38bdf8;
+    --green: #34d399;
+    --red: #f87171;
+    --purple: #c084fc;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 18px;
+    background: #0f172a;
+    border-bottom: 1px solid var(--panel-border);
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 16px;
+  }
+  .badge {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(56,189,248,0.16);
+    color: var(--sky);
+    border: 1px solid rgba(56,189,248,0.35);
+    font-weight: 600;
+  }
+  .header-controls {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 13px;
+  }
+  label.toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    color: var(--muted);
+    user-select: none;
+  }
+  label.toggle input { accent-color: var(--sky); cursor: pointer; }
+  button {
+    cursor: pointer;
+    border: 1px solid rgba(255,255,255,0.16);
+    background: #1e293b;
+    color: var(--text);
+    padding: 7px 13px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    transition: all 0.14s ease;
+  }
+  button:hover:not(:disabled) { background: #334155; transform: translateY(-1px); }
+  button:disabled { opacity: 0.35; cursor: not-allowed; }
+  button.primary { background: #0284c7; border-color: #38bdf8; }
+  button.primary:hover:not(:disabled) { background: #0369a1; }
+  button.cabo-btn { background: linear-gradient(135deg, #dc2626, #ea580c); border-color: #fb923c; }
+  button.cabo-btn:hover:not(:disabled) { filter: brightness(1.1); }
+  button.gold-btn { background: linear-gradient(135deg, #d97706, #eab308); color: #111827; border-color: #fde047; }
+  button.success-btn { background: #059669; border-color: #34d399; }
+
+  .layout {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 310px;
+    min-height: 0;
+  }
+  @media (max-width: 980px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+
+  /* Main Felt Table */
+  .table-wrap {
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .status-banner {
+    background: rgba(15,23,42,0.92);
+    border: 1px solid rgba(56,189,248,0.35);
+    border-radius: 10px;
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .status-text { font-size: 14px; font-weight: 600; color: #e0f2fe; }
+  .status-meta { font-size: 12px; color: var(--muted); display: flex; gap: 12px; }
+
+  .felt {
+    flex: 1;
+    background: var(--felt);
+    border: 4px solid #1f2937;
+    box-shadow: inset 0 0 60px rgba(0,0,0,0.55), 0 8px 30px rgba(0,0,0,0.45);
+    border-radius: 24px;
+    padding: 16px;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: 14px;
+    min-height: 540px;
+    position: relative;
+  }
+
+  /* Opponents row */
+  .opponents-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+  @media (max-width: 760px) {
+    .opponents-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+
+  .seat {
+    background: rgba(10, 18, 28, 0.62);
+    border: 1.5px solid rgba(255,255,255,0.12);
+    border-radius: 14px;
+    padding: 10px;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .seat.active {
+    border-color: var(--gold);
+    box-shadow: 0 0 0 2px rgba(245,158,11,0.3), 0 0 18px rgba(245,158,11,0.22);
+  }
+  .seat.cabo-caller {
+    border-color: var(--red);
+  }
+  .seat-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    font-size: 12px;
+  }
+  .seat-name { font-weight: 700; display: flex; align-items: center; gap: 5px; }
+  .seat-score {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-weight: 700;
+    color: #fde68a;
+  }
+  .rst-pill {
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(52,211,153,0.18);
+    color: var(--green);
+    border: 1px solid rgba(52,211,153,0.4);
+  }
+  .rst-pill.used {
+    background: rgba(156,163,175,0.12);
+    color: #6b7280;
+    border-color: rgba(156,163,175,0.2);
+  }
+
+  .cards-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: center;
+    min-height: 76px;
+    align-items: center;
+  }
+  .human-seat .cards-row { min-height: 112px; gap: 12px; }
+
+  /* Playing Card */
+  .card {
+    width: 54px;
+    height: 76px;
+    border-radius: 8px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    transition: transform 0.14s, box-shadow 0.14s, border-color 0.14s;
+    font-weight: 800;
+  }
+  .human-seat .card, .pile-card {
+    width: 78px;
+    height: 108px;
+    border-radius: 11px;
+  }
+  .card.face-up {
+    background: linear-gradient(160deg, #ffffff 0%, #f1f5f9 100%);
+    color: #0f172a;
+    border: 2px solid #cbd5e1;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.35);
+  }
+  .card.face-up.low { border-color: #10b981; background: linear-gradient(160deg, #ecfdf5 0%, #d1fae5 100%); color: #065f46; }
+  .card.face-up.power-peek { border-color: #38bdf8; background: linear-gradient(160deg, #f0f9ff 0%, #e0f2fe 100%); color: #0369a1; }
+  .card.face-up.power-spy { border-color: #a855f7; background: linear-gradient(160deg, #faf5ff 0%, #f3e8ff 100%); color: #6b21a8; }
+  .card.face-up.power-swap { border-color: #f59e0b; background: linear-gradient(160deg, #fffbeb 0%, #fef3c7 100%); color: #92400e; }
+  .card.face-up.high { border-color: #ef4444; background: linear-gradient(160deg, #fef2f2 0%, #fee2e2 100%); color: #991b1b; }
+
+  .card.face-down {
+    background: repeating-linear-gradient(
+      45deg,
+      #1e3a8a,
+      #1e3a8a 6px,
+      #172554 6px,
+      #172554 12px
+    );
+    color: #93c5fd;
+    border: 2px solid #3b82f6;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+  }
+  .card.empty {
+    background: rgba(255,255,255,0.04);
+    border: 1.5px dashed rgba(255,255,255,0.16);
+    color: rgba(255,255,255,0.22);
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .card.clickable {
+    cursor: pointer;
+    box-shadow: 0 0 0 2.5px #38bdf8, 0 6px 16px rgba(56,189,248,0.45);
+  }
+  .card.clickable:hover {
+    transform: translateY(-5px) scale(1.04);
+    box-shadow: 0 0 0 3px #facc15, 0 10px 22px rgba(250,204,21,0.5);
+  }
+  .card.selected {
+    transform: translateY(-8px);
+    box-shadow: 0 0 0 3px #34d399, 0 8px 20px rgba(52,211,153,0.55);
+  }
+  .card.hinted {
+    box-shadow: 0 0 0 3.5px #f59e0b, 0 0 22px rgba(245,158,11,0.75) !important;
+  }
+  .card-num { font-size: 22px; line-height: 1; }
+  .human-seat .card-num, .pile-card .card-num { font-size: 32px; }
+  .card-pow { font-size: 9px; margin-top: 3px; font-weight: 700; opacity: 0.9; }
+  .human-seat .card-pow, .pile-card .card-pow { font-size: 11px; }
+  .slot-idx {
+    position: absolute;
+    top: 3px;
+    left: 5px;
+    font-size: 9px;
+    opacity: 0.65;
+    font-family: ui-monospace, monospace;
+  }
+  .pub-tag {
+    position: absolute;
+    bottom: 3px;
+    font-size: 9px;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: rgba(245,158,11,0.9);
+    color: #111827;
+    font-weight: 700;
+  }
+  .hint-tag {
+    position: absolute;
+    top: -10px;
+    right: -6px;
+    background: #f59e0b;
+    color: #111827;
+    font-size: 10px;
+    font-weight: 800;
+    padding: 1px 6px;
+    border-radius: 999px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.45);
+    white-space: nowrap;
+  }
+
+  /* Center Piles */
+  .center-area {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 28px;
+    flex-wrap: wrap;
+    padding: 8px 0;
+  }
+  .pile-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .pile-label {
+    font-size: 12px;
+    color: #d1fae5;
+    font-weight: 600;
+  }
+  .drawn-tray {
+    background: rgba(15,23,42,0.75);
+    border: 2px solid var(--gold);
+    border-radius: 14px;
+    padding: 10px 18px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 0 24px rgba(245,158,11,0.28);
+  }
+
+  /* Human Area */
+  .human-seat {
+    background: rgba(10, 18, 28, 0.78);
+    padding: 12px 16px;
+  }
+  .action-bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 12px;
+    flex-wrap: wrap;
+  }
+
+  /* Showdown Overlay inside Felt */
+  .showdown-banner {
+    background: rgba(15, 23, 42, 0.94);
+    border: 2px solid var(--gold);
+    border-radius: 14px;
+    padding: 14px 18px;
+    text-align: center;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+  }
+  .showdown-title { font-size: 17px; font-weight: 800; color: #fde047; margin-bottom: 8px; }
+  .showdown-rows {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .sd-chip {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.14);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  .sd-chip.winner { border-color: var(--green); background: rgba(52,211,153,0.16); }
+  .sd-chip.reset { border-color: var(--sky); background: rgba(56,189,248,0.18); }
+
+  /* Right Sidebar */
+  .sidebar {
+    background: var(--panel);
+    border-left: 1px solid var(--panel-border);
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+  }
+  .side-card {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    padding: 12px;
+  }
+  .side-title {
+    font-size: 13px;
+    font-weight: 700;
+    margin-bottom: 10px;
+    color: #e2e8f0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .sb-row {
+    display: grid;
+    grid-template-columns: 74px 1fr 48px 26px;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+    font-size: 12px;
+  }
+  .sb-bar-bg {
+    height: 10px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .sb-bar-fill {
+    height: 100%;
+    border-radius: 99px;
+    transition: width 0.3s ease;
+  }
+  .logs {
+    font-size: 12px;
+    line-height: 1.55;
+    max-height: 290px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: #cbd5e1;
+  }
+  .log-item {
+    padding: 4px 6px;
+    border-radius: 6px;
+    background: rgba(255,255,255,0.025);
+  }
+  .log-item:last-child {
+    background: rgba(56,189,248,0.12);
+    color: #f8fafc;
+  }
+  .legend-rules {
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <span>🃏 5人 Cabo · 100分对战</span>
+    <span class="badge" id="model-badge">RL AI U240</span>
+  </div>
+  <div class="header-controls">
+    <label class="toggle" title="开启后 AI 额外运行信念采样前瞻搜索（约 30ms/步）">
+      <input type="checkbox" id="chk-search" />
+      <span>🧠 多步信念搜索 (ISMCTS)</span>
+    </label>
+    <label class="toggle" title="复盘调试用：显示桌上全部暗牌">
+      <input type="checkbox" id="chk-reveal" />
+      <span>上帝视角透视</span>
+    </label>
+    <label class="toggle" title="加快 AI 出牌动画速度">
+      <input type="checkbox" id="chk-fast" />
+      <span>极速 AI</span>
+    </label>
+    <button class="primary" id="btn-new">重新开局</button>
+  </div>
+</header>
+
+<div class="layout">
+  <div class="table-wrap">
+    <div class="status-banner">
+      <div class="status-text" id="prompt-text">加载中...</div>
+      <div class="status-meta" id="meta-text"></div>
+    </div>
+
+    <div class="felt">
+      <div class="opponents-grid" id="opponents"></div>
+
+      <div class="center-area" id="center-area"></div>
+
+      <div class="seat human-seat" id="human-seat"></div>
+    </div>
+  </div>
+
+  <aside class="sidebar">
+    <div class="side-card">
+      <div class="side-title">
+        <span>📊 100 分累计计分板</span>
+        <span style="font-size:11px;color:var(--muted)">满100归50 · 低分胜</span>
+      </div>
+      <div id="scoreboard"></div>
+    </div>
+
+    <div class="side-card" style="flex:1; display:flex; flex-direction:column;">
+      <div class="side-title">
+        <span>📜 实时对局记录</span>
+        <span id="round-counter" style="font-size:11px;color:var(--muted)"></span>
+      </div>
+      <div class="logs" id="logs"></div>
+    </div>
+
+    <div class="side-card legend-rules">
+      <strong style="color:#e2e8f0">速查规则：</strong><br/>
+      • 牌堆摸出并直接弃掉触发技能：<b>7-8</b> 看自己、<b>9-10</b> 偷看对手、<b>11-12</b> 盲换。<br/>
+      • <b>多张同点数消除</b>：可一次用摸到的 1 张牌换出 2~4 张同点数手牌（猜错公开并多收 1 张）。<br/>
+      • <b>喊 CABO</b>：最低（含并列）得 0 分，否则自身点数 +10 罚分。<br/>
+      • <b>满 100 归 50</b>：刚好 100 分归 50（每人限一次）；结算时最低总分赢！
+    </div>
+  </aside>
+</div>
+
+<script>
+const ACT_CABO = 0;
+const ACT_DRAW_DECK = 1;
+const ACT_DRAW_DISCARD = 2;
+const ACT_DISCARD_OR_SKIP = 3;
+const ACT_OWN_SLOT_BASE = 4;
+const ACT_MULTI_MATCH = 10;
+const ACT_OPP_SLOT_BASE = 11;
+const ACT_STACK_SLOT_BASE = 35;
+const ACT_BLOAT_2 = 41;
+const ACT_BLOAT_3 = 42;
+
+let state = null;
+let hints = [];
+let aiTimer = null;
+let busy = false;
+
+async function api(url, body = null) {
+  const opts = body !== null
+    ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+    : { method: 'GET' };
+  const res = await fetch(url, opts);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+
+function cardClass(val) {
+  if (val <= 2) return 'low';
+  if (val === 7 || val === 8) return 'power-peek';
+  if (val === 9 || val === 10) return 'power-spy';
+  if (val === 11 || val === 12) return 'power-swap';
+  if (val >= 13) return 'high';
+  return '';
+}
+
+function cardPowerLabel(val) {
+  if (val === 0) return '★ 0分';
+  if (val === 7 || val === 8) return '👁 PEEK';
+  if (val === 9 || val === 10) return '🔎 SPY';
+  if (val === 11 || val === 12) return '⇄ SWAP';
+  if (val === 13) return '☠ 13分';
+  return '';
+}
+
+function hintForAction(actId) {
+  return hints.find(h => h.action === actId) || null;
+}
+
+function getPrompt(st) {
+  if (st.match_done) {
+    const winners = st.players.filter(p => p.match_winner).map(p => p.name).join('、');
+    return `🏆 100 分整局结束！冠军：${winners}`;
+  }
+  if (st.round_done) {
+    return `🏁 第 ${st.round_display} 小局摊牌结算完成，点击下方按钮开始下一小局`;
+  }
+  if (st.current_player !== 0) {
+    return `⏳ 等待 AI-${st.current_player} 思考出牌...`;
+  }
+  switch (st.phase) {
+    case 0: return '轮到你！点击中间「牌堆」摸暗牌、「弃牌堆」拿明牌，或点击「喊 CABO」';
+    case 1: return `你摸到了 [${st.drawn_card}]：点击自己某张手牌替换，或选择「弃掉」/「多张同点数消除」`;
+    case 2: return '多张同点数消除：点击勾选 2~4 张你认为点数相同的手牌，然后点「确认消除」';
+    case 3: return '👁 发动 Peek：点击你自己的任意一张牌偷看点数（或点跳过）';
+    case 4: return '🔎 发动 Spy：点击上方任意一位 AI 的一张牌偷看点数（或点跳过）';
+    case 5: return '⇄ 发动 Swap (1/2)：先点击你要换出去的「自己的一张牌」（或点跳过）';
+    case 6: return '⇄ 发动 Swap (2/2)：再点击上方你要换进来的「某位 AI 的一张牌」';
+    default: return '轮到你行动';
+  }
+}
+
+function renderCardHTML(slotObj, ownerId, legalSet, isHuman) {
+  if (!slotObj.occupied) {
+    return `<div class="card empty"><span class="slot-idx">${slotObj.slot}</span>空</div>`;
+  }
+  let actId = null;
+  if (state.current_player === 0 && !state.round_done) {
+    if (ownerId === 0) {
+      const cand = ACT_OWN_SLOT_BASE + slotObj.slot;
+      if (legalSet.has(cand)) actId = cand;
+    } else {
+      const cand = ACT_OPP_SLOT_BASE + (ownerId - 1) * 6 + slotObj.slot;
+      if (legalSet.has(cand)) actId = cand;
+    }
+  }
+  const clickable = actId !== null;
+  const h = actId !== null ? hintForAction(actId) : null;
+  const extraCls = [
+    clickable ? 'clickable' : '',
+    slotObj.selected ? 'selected' : '',
+    slotObj.is_swap_own ? 'selected' : '',
+    h && h === hints[0] ? 'hinted' : ''
+  ].join(' ');
+
+  const clickAttr = clickable ? `onclick="doAction(${actId})"` : '';
+  const pubBadge = slotObj.is_public ? `<span class="pub-tag">公开</span>` : '';
+  const pct = h ? Math.round(h.prob * 100) : 0;
+  const showCardHint = Boolean(h);
+  const hintText = showCardHint ? `${h.searched ? '🧠' : 'AI'} ${pct}%` : '';
+  const hintTitle = (h && h.q !== undefined) ? `title="96世界推演 Q=${h.q > 0 ? '+' : ''}${h.q.toFixed(2)} (裸模 ${Math.round((h.raw_prob||0)*100)}%)"` : '';
+  const hintBadge = showCardHint ? `<span class="hint-tag" ${hintTitle}>${hintText}</span>` : '';
+
+  if (slotObj.value !== null && slotObj.value !== undefined) {
+    const cls = cardClass(slotObj.value);
+    const pow = cardPowerLabel(slotObj.value);
+    return `
+      <div class="card face-up ${cls} ${extraCls}" ${clickAttr}>
+        <span class="slot-idx">${slotObj.slot}</span>
+        ${hintBadge}
+        <div class="card-num">${slotObj.value}</div>
+        ${pow ? `<div class="card-pow">${pow}</div>` : ''}
+        ${pubBadge}
+      </div>`;
+  } else {
+    const ownerSaw = slotObj.owner_knows && ownerId !== 0 ? '<div class="card-pow" style="color:#93c5fd">对方已看</div>' : '';
+    return `
+      <div class="card face-down ${extraCls}" ${clickAttr}>
+        <span class="slot-idx">${slotObj.slot}</span>
+        ${hintBadge}
+        <div class="card-num">?</div>
+        ${ownerSaw}
+        ${pubBadge}
+      </div>`;
+  }
+}
+
+function render() {
+  if (!state) return;
+  const legalSet = new Set(state.legal_actions);
+
+  document.getElementById('model-badge').textContent =
+    `RL AI U${state.settings.checkpoint_update} (${state.settings.device.toUpperCase()})`;
+  document.getElementById('chk-search').checked = state.settings.use_search;
+  document.getElementById('chk-search').disabled = !state.settings.search_available;
+  document.getElementById('chk-reveal').checked = state.settings.reveal_all;
+
+  document.getElementById('prompt-text').textContent = getPrompt(state);
+  const caboMeta = state.cabo_caller >= 0
+    ? `🔥 CABO: ${state.cabo_caller === 0 ? '你' : 'AI-' + state.cabo_caller} (剩 ${state.cabo_turns_left} 回合)`
+    : '尚未喊 CABO';
+  document.getElementById('meta-text').innerHTML =
+    `<span>第 ${state.round_display} 小局</span><span>回合 ${state.turn_count}</span><span>余牌 ${state.deck_remaining}</span><span>${caboMeta}</span>`;
+
+  // Opponents P1..P4
+  const oppHtml = state.players.slice(1).map(p => {
+    const isActive = !state.round_done && state.current_player === p.id;
+    const isCaller = state.cabo_caller === p.id;
+    const rstHtml = p.reset_available
+      ? `<span class="rst-pill" title="满100归50可用">100→50</span>`
+      : `<span class="rst-pill used">已重置</span>`;
+    const cardsHtml = p.slots.filter(s => s.occupied || s.slot < 4).map(s => renderCardHTML(s, p.id, legalSet, false)).join('');
+    return `
+      <div class="seat ${isActive ? 'active' : ''} ${isCaller ? 'cabo-caller' : ''}">
+        <div class="seat-header">
+          <div class="seat-name">${p.name} ${isCaller ? '🔥' : ''}</div>
+          <div style="display:flex;align-items:center;gap:6px">
+            ${rstHtml}
+            <span class="seat-score">${p.cum_score} 分</span>
+          </div>
+        </div>
+        <div class="cards-row">${cardsHtml}</div>
+      </div>`;
+  }).join('');
+  document.getElementById('opponents').innerHTML = oppHtml;
+
+  // Center Area: either Showdown banner OR Deck + Discard + Drawn Card
+  const centerEl = document.getElementById('center-area');
+  if (state.round_done) {
+    const chips = state.players.map(p => {
+      const cls = p.match_winner ? 'winner' : (p.hit_100 ? 'reset' : '');
+      const tag = p.match_winner ? ' 🏆冠军' : (p.hit_100 ? ' 🎉100→50!' : '');
+      return `<div class="sd-chip ${cls}"><b>${p.name}</b>: 本局 <b>+${p.round_score}</b> → 累计 <b>${p.cum_score}</b>${tag}</div>`;
+    }).join('');
+    const btnHtml = state.match_done
+      ? `<button class="gold-btn" onclick="startNewMatch()">🏆 再开一盘 100 分局</button>`
+      : `<button class="success-btn" onclick="goNextRound()">▶ 开始第 ${state.round_display + 1} 小局</button>`;
+    centerEl.innerHTML = `
+      <div class="showdown-banner">
+        <div class="showdown-title">${state.match_done ? '🏆 100 分整局结算！' : `🏁 第 ${state.round_display} 小局摊牌`}</div>
+        <div class="showdown-rows">${chips}</div>
+        ${btnHtml}
+      </div>`;
+  } else {
+    const canDeck = state.current_player === 0 && legalSet.has(ACT_DRAW_DECK);
+    const canDisc = state.current_player === 0 && legalSet.has(ACT_DRAW_DISCARD);
+    const hDeck = canDeck ? hintForAction(ACT_DRAW_DECK) : null;
+    const hDisc = canDisc ? hintForAction(ACT_DRAW_DISCARD) : null;
+
+    const deckCard = `
+      <div class="pile-box">
+        <div class="card face-down pile-card ${canDeck ? 'clickable' : ''} ${hDeck && hDeck === hints[0] ? 'hinted' : ''}"
+             ${canDeck ? `onclick="doAction(${ACT_DRAW_DECK})"` : ''}>
+          ${hDeck ? `<span class="hint-tag" ${hDeck.q !== undefined ? `title="Q=${hDeck.q > 0 ? '+' : ''}${hDeck.q.toFixed(2)}"` : ''}>${hDeck.searched ? '🧠' : 'AI'} ${Math.round(hDeck.prob*100)}%</span>` : ''}
+          <div class="card-num">🂠</div>
+          <div class="card-pow">${state.deck_remaining} 张</div>
+        </div>
+        <div class="pile-label">牌堆 (摸暗牌)</div>
+      </div>`;
+
+    let discInner = `<div class="card empty pile-card">空</div>`;
+    if (state.discard_top >= 0) {
+      const d = state.discard_top;
+      const pow = cardPowerLabel(d);
+      discInner = `
+        <div class="card face-up pile-card ${cardClass(d)} ${canDisc ? 'clickable' : ''} ${hDisc && hDisc === hints[0] ? 'hinted' : ''}"
+             ${canDisc ? `onclick="doAction(${ACT_DRAW_DISCARD})"` : ''}>
+          ${hDisc ? `<span class="hint-tag" ${hDisc.q !== undefined ? `title="Q=${hDisc.q > 0 ? '+' : ''}${hDisc.q.toFixed(2)}"` : ''}>${hDisc.searched ? '🧠' : 'AI'} ${Math.round(hDisc.prob*100)}%</span>` : ''}
+          <div class="card-num">${d}</div>
+          ${pow ? `<div class="card-pow">${pow}</div>` : ''}
+        </div>`;
+    }
+    const discCard = `
+      <div class="pile-box">
+        ${discInner}
+        <div class="pile-label">弃牌堆 (共 ${state.discard_len} 张)</div>
+      </div>`;
+
+    let drawnHtml = '';
+    if (state.has_drawn) {
+      const who = state.current_player === 0 ? '你摸到的牌' : `AI-${state.current_player} 摸到的牌`;
+      if (state.drawn_card !== null) {
+        const d = state.drawn_card;
+        const pow = cardPowerLabel(d);
+        drawnHtml = `
+          <div class="drawn-tray">
+            <div class="pile-label" style="color:#fde68a">${who} (${state.drawn_from_discard ? '来自弃牌堆' : '来自牌堆'})</div>
+            <div class="card face-up pile-card ${cardClass(d)}">
+              <div class="card-num">${d}</div>
+              ${pow ? `<div class="card-pow">${pow}</div>` : ''}
+            </div>
+          </div>`;
+      } else {
+        drawnHtml = `
+          <div class="drawn-tray">
+            <div class="pile-label" style="color:#fde68a">${who}</div>
+            <div class="card face-down pile-card"><div class="card-num">?</div></div>
+          </div>`;
+      }
+    }
+    centerEl.innerHTML = deckCard + discCard + drawnHtml;
+  }
+
+  // Human Seat (P0)
+  const me = state.players[0];
+  const myTurn = !state.round_done && state.current_player === 0;
+  const myCardsHtml = me.slots.filter(s => s.occupied || s.slot < 4).map(s => renderCardHTML(s, 0, legalSet, true)).join('');
+  const myRst = me.reset_available
+    ? `<span class="rst-pill">100→50 可用</span>`
+    : `<span class="rst-pill used">100→50 已用</span>`;
+
+  const btns = [];
+  if (myTurn) {
+    if (legalSet.has(ACT_CABO)) {
+      const h = hintForAction(ACT_CABO);
+      const hTxt = h ? ` (${h.searched ? '🧠' : 'AI'} ${Math.round(h.prob*100)}%)` : '';
+      const hTip = (h && h.q !== undefined) ? `title="Q=${h.q > 0 ? '+' : ''}${h.q.toFixed(2)}"` : '';
+      btns.push(`<button class="cabo-btn ${h && h === hints[0] ? 'hinted' : ''}" ${hTip} onclick="doAction(${ACT_CABO})">🔥 喊 CABO!${hTxt}</button>`);
+    }
+    if (legalSet.has(ACT_DISCARD_OR_SKIP)) {
+      const h = hintForAction(ACT_DISCARD_OR_SKIP);
+      let label = '跳过技能';
+      if (state.phase === 1) {
+        const dc = state.drawn_card;
+        if (dc === 7 || dc === 8) label = '👁 弃掉并发动 Peek';
+        else if (dc === 9 || dc === 10) label = '🔎 弃掉并发动 Spy';
+        else if (dc === 11 || dc === 12) label = '⇄ 弃掉并发动 Swap';
+        else label = '弃掉这张牌';
+      }
+      const hTxt = h ? ` (${h.searched ? '🧠' : 'AI'} ${Math.round(h.prob*100)}%)` : '';
+      const hTip = (h && h.q !== undefined) ? `title="Q=${h.q > 0 ? '+' : ''}${h.q.toFixed(2)}"` : '';
+      btns.push(`<button class="primary ${h && h === hints[0] ? 'hinted' : ''}" ${hTip} onclick="doAction(${ACT_DISCARD_OR_SKIP})">${label}${hTxt}</button>`);
+    }
+    // Atomic 1-step stacking buttons for any known duplicate ranks in own hand
+    if (state.phase === 1) {
+      for (let s = 0; s < 6; s++) {
+        const actId = ACT_STACK_SLOT_BASE + s;
+        if (legalSet.has(actId)) {
+          const val = me.slots[s].value;
+          const cnt = me.slots.filter(sl => sl.occupied && sl.known_by_me && sl.value === val).length;
+          const h = hintForAction(actId);
+          const hTxt = h ? ` (${h.searched ? '🧠' : 'AI'} ${Math.round(h.prob*100)}%)` : '';
+          const hTip = (h && h.q !== undefined) ? `title="Q=${h.q > 0 ? '+' : ''}${h.q.toFixed(2)}"` : '';
+          btns.push(`<button class="success-btn ${h && h === hints[0] ? 'hinted' : ''}" ${hTip} onclick="doAction(${actId})">⚡ 一键消 ${cnt} 张 [${val}]${hTxt}</button>`);
+        }
+      }
+    }
+    if (legalSet.has(ACT_MULTI_MATCH)) {
+      const h = hintForAction(ACT_MULTI_MATCH);
+      const selCount = me.slots.filter(s => s.selected).length;
+      const label = state.phase === 1 ? '✨ 手动多张消除' : `✅ 确认消除 (${selCount} 张)`;
+      btns.push(`<button class="success-btn" onclick="doAction(${ACT_MULTI_MATCH})">${label}${h ? ` (AI ${Math.round(h.prob*100)}%)` : ''}</button>`);
+    }
+    // Atomic intentional-fail bloat actions (+1 / +2 cards for exact 100->50 sniping)
+    if (state.phase === 1) {
+      const hB2 = hintForAction(ACT_BLOAT_2);
+      const hB3 = hintForAction(ACT_BLOAT_3);
+      const showBloat = (me.cum_score >= 45) || (hB2 && hB2.prob >= 0.03) || (hB3 && hB3.prob >= 0.03);
+      if (showBloat && legalSet.has(ACT_BLOAT_2)) {
+        const hTxt = hB2 ? ` (${hB2.searched ? '🧠' : 'AI'} ${Math.round(hB2.prob*100)}%)` : '';
+        const hTip = (hB2 && hB2.q !== undefined) ? `title="Q=${hB2.q > 0 ? '+' : ''}${hB2.q.toFixed(2)}"` : '';
+        btns.push(`<button class="danger-btn ${hB2 && hB2 === hints[0] ? 'hinted' : ''}" ${hTip} onclick="doAction(${ACT_BLOAT_2})">💥 故意亮2张扩牌 (+1)${hTxt}</button>`);
+      }
+      if (showBloat && legalSet.has(ACT_BLOAT_3)) {
+        const hTxt = hB3 ? ` (${hB3.searched ? '🧠' : 'AI'} ${Math.round(hB3.prob*100)}%)` : '';
+        const hTip = (hB3 && hB3.q !== undefined) ? `title="Q=${hB3.q > 0 ? '+' : ''}${hB3.q.toFixed(2)}"` : '';
+        btns.push(`<button class="danger-btn ${hB3 && hB3 === hints[0] ? 'hinted' : ''}" ${hTip} onclick="doAction(${ACT_BLOAT_3})">💥 故意亮3张吃罚 (+2)${hTxt}</button>`);
+      }
+    }
+    btns.push(`<button class="gold-btn" onclick="askHint()">💡 问问 AI 推荐</button>`);
+  }
+
+  const humanEl = document.getElementById('human-seat');
+  humanEl.className = `seat human-seat ${myTurn ? 'active' : ''} ${state.cabo_caller === 0 ? 'cabo-caller' : ''}`;
+  humanEl.innerHTML = `
+    <div class="seat-header">
+      <div class="seat-name" style="font-size:14px">👤 ${me.name} ${state.cabo_caller === 0 ? '🔥已喊CABO' : ''}</div>
+      <div style="display:flex;align-items:center;gap:8px">
+        ${myRst}
+        <span class="seat-score" style="font-size:14px">累计 ${me.cum_score} / 100 分</span>
+      </div>
+    </div>
+    <div class="cards-row">${myCardsHtml}</div>
+    <div class="action-bar">${btns.join('')}</div>
+  `;
+
+  // Scoreboard
+  const minScore = Math.min(...state.players.map(p => p.cum_score));
+  const sbHtml = state.players.map(p => {
+    const pct = Math.min(100, Math.max(0, p.cum_score));
+    const color = p.cum_score >= 85 ? 'var(--red)' : (p.cum_score === minScore ? 'var(--green)' : 'var(--sky)');
+    return `
+      <div class="sb-row">
+        <span style="font-weight:${p.id===0?700:500};color:${p.id===0?'#fde047':'#e2e8f0'}">${p.name}</span>
+        <div class="sb-bar-bg"><div class="sb-bar-fill" style="width:${pct}%;background:${color}"></div></div>
+        <span style="text-align:right;font-family:monospace;font-weight:700">${p.cum_score}</span>
+        <span style="text-align:center;font-size:10px;color:${p.reset_available?'var(--green)':'#4b5563'}">${p.reset_available?'R':'-'}</span>
+      </div>`;
+  }).join('');
+  document.getElementById('scoreboard').innerHTML = sbHtml;
+  document.getElementById('round-counter').textContent = `已完成 ${state.round_history.length} 局`;
+
+  // Logs
+  const logsEl = document.getElementById('logs');
+  logsEl.innerHTML = state.logs.map(l => `<div class="log-item">${l}</div>`).join('');
+  logsEl.scrollTop = logsEl.scrollHeight;
+}
+
+function scheduleAI() {
+  if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+  if (!state || state.round_done || state.current_player === 0) return;
+  const delay = document.getElementById('chk-fast').checked ? 60 : 320;
+  aiTimer = setTimeout(async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      state = await api('/api/ai_step', {});
+      hints = [];
+      render();
+    } finally {
+      busy = false;
+      scheduleAI();
+    }
+  }, delay);
+}
+
+async function doAction(actId) {
+  if (busy) return;
+  busy = true;
+  hints = [];
+  try {
+    state = await api('/api/action', { action: actId });
+    render();
+  } catch (e) {
+    alert(e.message);
+  } finally {
+    busy = false;
+    scheduleAI();
+  }
+}
+
+async function goNextRound() {
+  if (busy) return;
+  busy = true;
+  hints = [];
+  try {
+    state = await api('/api/next_round', {});
+    render();
+  } finally {
+    busy = false;
+    scheduleAI();
+  }
+}
+
+async function startNewMatch() {
+  if (aiTimer) { clearTimeout(aiTimer); aiTimer = null; }
+  busy = true;
+  hints = [];
+  try {
+    state = await api('/api/new_match', {});
+    render();
+  } finally {
+    busy = false;
+    scheduleAI();
+  }
+}
+
+async function askHint() {
+  if (!state || state.round_done || state.current_player !== 0) return;
+  const data = await api('/api/hint', {});
+  hints = data.hints || [];
+  render();
+}
+
+document.getElementById('btn-new').addEventListener('click', startNewMatch);
+document.getElementById('chk-search').addEventListener('change', async (e) => {
+  state = await api('/api/settings', { use_search: e.target.checked });
+  render();
+});
+document.getElementById('chk-reveal').addEventListener('change', async (e) => {
+  state = await api('/api/settings', { reveal_all: e.target.checked });
+  render();
+});
+
+(async () => {
+  state = await api('/api/state');
+  render();
+  scheduleAI();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+[project]
+name = "cabo-rl"
+version = "0.1.0"
+description = "5-Player Cabo Reinforcement Learning with GPU-vectorized environment, Belief Head, Asymmetric Critic, and PFSP Self-Play"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

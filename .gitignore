@@ -1,0 +1,9 @@
+__pycache__/
+.pytest_cache/
+.venv/
+logs/
+runs/*
+!runs/cabo5_100pt_v7/
+runs/cabo5_100pt_v7/*
+!runs/cabo5_100pt_v7/champion_v7.pt
+*.zip
